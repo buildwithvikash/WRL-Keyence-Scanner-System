@@ -64,9 +64,9 @@ class Engine(QObject):
                     self._mes, self._plc = SimulatedMes(), SimulatedPlc()
                     log.info("Starting in SIMULATION mode – no MES, database or PLC writes.")
                 else:
-                    log.info("Loading MES components from %s …", self.cfg.dll_dir)
+                    log.info("Loading MES components …")
                     self._mes, self._plc = AvatarMes(self.cfg.dll_dir, self.cfg.db_connection), PlcDriver()
-                    log.info("MES ready.")
+                    log.info("MES ready (DLLs from %s).", self._mes.dll_dir)
                 wms_stations = [s for s in self.cfg.stations if s.enabled and s.wms_unloading]
                 self._wms = None
                 if wms_stations:

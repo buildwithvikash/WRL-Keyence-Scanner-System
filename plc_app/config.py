@@ -138,6 +138,28 @@ def _pad_stations(cfg: AppConfig) -> None:
     cfg.stations.sort(key=lambda s: s.index)
 
 
+# Avatar.dll and everything it references that is not part of .NET Framework.
+MES_DLLS = ("Avatar.dll", "Yojak.dll", "Akaar.dll", "TMEICErp.dll", "Newtonsoft.Json.dll", "QRCoder.dll",
+            "AjaxControlToolkit.dll", "DocumentFormat.OpenXml.dll")
+
+
+def find_dll_dir(configured: str = "") -> Path:
+    """Folder holding the MES DLLs: the configured one, else the app folder or its ``dlls`` subfolder.
+
+    The saved path may come from another PC, so it is not trusted blindly.
+    """
+    places = [Path(configured)] if configured else []
+    places += [APP_DIR / "dlls", APP_DIR]
+    problems = []
+    for folder in places:
+        missing = [n for n in MES_DLLS if not (folder / n).exists()]
+        if not missing:
+            return folder.resolve()
+        problems.append(f"{folder}  (missing: {', '.join(missing) if len(missing) < len(MES_DLLS) else 'all'})")
+    raise FileNotFoundError("MES DLL files not found. Copy these files into a 'dlls' folder next to the app:\n"
+                            + ", ".join(MES_DLLS) + "\n\nLooked in:\n" + "\n".join(problems))
+
+
 def find_dotnet_config() -> Path | None:
     for candidate in (
         APP_DIR / "PLCApplication.exe.config",

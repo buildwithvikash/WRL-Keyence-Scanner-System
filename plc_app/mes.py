@@ -14,7 +14,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from .config import LOG_DIR, find_dotnet_config
+from .config import LOG_DIR, find_dll_dir, find_dotnet_config
 
 
 INSERT_SQL = (
@@ -67,9 +67,7 @@ class AvatarMes(MesBackend):
     def __init__(self, dll_dir: str, conn_str: str) -> None:
         if not conn_str:
             raise ValueError("Database connection string is empty (Settings → General).")
-        dll_dir = os.path.abspath(dll_dir)
-        if not os.path.exists(os.path.join(dll_dir, "Avatar.dll")):
-            raise FileNotFoundError(f"Avatar.dll not found in {dll_dir} (Settings → General → DLL folder).")
+        dll_dir = self.dll_dir = str(find_dll_dir(dll_dir))
         self.conn_str = conn_str
         load_clr()
         with AvatarMes._lock:

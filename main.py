@@ -28,8 +28,8 @@ def selftest() -> int:
     def avatar():
         from plc_app.mes import AvatarMes
 
-        AvatarMes(cfg.dll_dir, cfg.db_connection or "Data Source=.;Connect Timeout=1")
-        return f"Avatar.dll loaded from {cfg.dll_dir}"
+        mes = AvatarMes(cfg.dll_dir, cfg.db_connection or "Data Source=.;Connect Timeout=1")
+        return f"Avatar.dll loaded from {mes.dll_dir}"
 
     check("PySide6", lambda: __import__("PySide6").__version__)
     check("Siemens (snap7)", lambda: (__import__("snap7").client.Client(), "library loaded")[1])

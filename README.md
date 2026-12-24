@@ -131,7 +131,7 @@ python -c "import socket;s=socket.socket();s.setsockopt(1,2,1);s.bind(('127.0.0.
 
 ## Going to production
 
-1. Put **`Avatar.dll`** (and the DLLs it depends on) in the app folder, or set **Settings → General → MES DLL folder**.
+1. Put **`Avatar.dll`** and the DLLs it depends on in a `dlls` folder next to the app (or in the app folder itself), or set **Settings → General → MES DLL folder**.
 2. Enter the **SQL Server connection** in Settings → General, for example:
    `Data Source=SERVER;Initial Catalog=DB;uid=USER;pwd=PASSWORD`
    If `PLCApplication.exe.config` is found next to the app (or in its parent folder) on first run, the connection string and all station settings are imported automatically.
@@ -299,7 +299,7 @@ Double-click **`build_exe.bat`**. It creates the venv if needed, installs PyInst
 dist\PLCScannerIntegration.exe
 ```
 
-Copy `Avatar.dll` (and its dependencies) next to the `.exe`. On first start it creates `config.json` and `Logs\` beside itself.
+Create a `dlls` folder next to the `.exe` and copy these files into it from the old app's `bin\Debug`: `Avatar.dll`, `Yojak.dll`, `Akaar.dll`, `TMEICErp.dll`, `Newtonsoft.Json.dll`, `QRCoder.dll`, `AjaxControlToolkit.dll`, `DocumentFormat.OpenXml.dll`. If the DLL folder saved in `config.json` does not exist on that PC, the app uses this one. On first start it creates `config.json` and `Logs\` beside itself.
 
 ---
 
@@ -347,7 +347,7 @@ Steps:
 | Setup fails in `run.bat`              | Check internet access and that Python is 3.10 or newer                                 |
 | "Already running" message             | Look in the system tray, or end the old `pythonw.exe` in Task Manager                  |
 | Window does not appear                | Run `.venv\Scripts\python.exe main.py` and read the error                              |
-| "Avatar.dll not found"                | Set the correct folder in Settings → General → MES DLL folder                          |
+| "MES DLL files not found"             | Copy the files listed in the message into a `dlls` folder next to the app, or set the folder in Settings → General → MES DLL folder                          |
 | Avatar.dll fails to load              | Its bitness (32/64-bit) must match the Python installation. Run `--selftest`           |
 | "Database connection string is empty" | Fill in the SQL Server connection in Settings → General                                |
 | "WMS connection is not set up"        | Enter a user name and password in the WMS connection and press **Test**                |
