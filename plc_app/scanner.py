@@ -22,9 +22,10 @@ class ScannerClient:
         on_data: Callable[[str], None],
         on_status: Callable[[bool], None],
         reconnect_seconds: int = 5,
+        on_error: Callable[[str], None] | None = None,
     ) -> None:
         self.ip, self.port = ip, port
-        self._on_data, self._on_status = on_data, on_status
+        self._on_data, self._on_status, self._on_error = on_data, on_status, on_error
         self._reconnect = max(1, reconnect_seconds)
         self._stop = threading.Event()
         self._sock: socket.socket | None = None
@@ -71,6 +72,8 @@ class ScannerClient:
                     log.warning("Reader %s:%s not connected: %s", self.ip, self.port, exc)
                 connection_log(self.ip, "Not connected")
                 self._set_status(False)
+                if self._on_error:
+                    self._on_error(str(exc))
             finally:
                 if self._sock:
                     self._sock.close()

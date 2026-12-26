@@ -42,8 +42,8 @@ Barcode reader ──► MES routing check ──► PLC signal ──► MachRe
 - **Automatic reader reconnect** with connection logging.
 - **MES integration** through the plant's existing `Avatar.dll` (called via pythonnet), so behaviour is identical to the C# app.
 - **PLC output** to Siemens S7 (`python-snap7`) and Mitsubishi MC protocol 3E (`pymcprotocol`).
-- **Audit trail**: one row per scan in `dbo.MachReadDtls`, written with a parameterised insert.
-- Optional **WMS Dispatch Unloading** for finished-goods labels, with duplicate and error logging.
+- **Audit trail**: one row per valid serial scanned in `dbo.MachReadDtls` (misreads go to the log files only), written with a parameterised insert.
+- Optional **WMS Dispatch Unloading** for finished-goods labels, with duplicates and errors written to the log files.
 - **Simulation mode** to test everything without the plant network. The app always starts in it.
 - Live dashboard with pass/fail counters, event log, system tray icon and single-instance protection.
 - Daily text logs in the same file layout as the old application.
@@ -62,6 +62,7 @@ Barcode reader ──► MES routing check ──► PLC signal ──► MachRe
 
 **Failure rules** (same as the C# app):
 
+- A misread or wrong label (for example `NOREAD`) is written to the log files only, never to the database.
 - An MES exception means **no `MachReadDtls` record is written**; the error is logged and shown on the dashboard.
 - A PLC fault is logged and shown, but does **not** stop the MES record from being saved.
 - MES success codes are **`11`** and **`21`**.
@@ -187,9 +188,9 @@ Tick **Log FG to WMS Dispatch Unloading** on a station (Settings → Stations �
 
 1. The label `[MAT];[COUNTRY];[COLOR];[GRAPHICS];[SERIAL];[VSERIAL]` must have exactly **6 fields**. SERIAL is the 5th, with brackets removed.
 2. The serial is looked up in `MaterialBarcode` / `Material` (the **MES database**) to get the ModelName and AssetCode.
-3. **Bad label**: logged to `DispatchErrorLog` (error ID 3) and shown as "Invalid FG Label Format".
-4. **Unknown serial**: logged to `DispatchErrorLog` (error ID 7) and shown as "Invalid FG Serial Number".
-5. **Duplicate**: logged to `DispatchDuplicate` and shown as "FG Already Scanned". Races between two scanners are caught through the SQL unique-key errors 2627 / 2601.
+3. **Bad label**: written to the log file only and shown as "Invalid FG Label Format".
+4. **Unknown serial**: written to the log file only and shown as "Invalid FG Serial Number".
+5. **Duplicate**: written to the log file only and shown as "FG Already Scanned". Races between two scanners are caught through the SQL unique-key errors 2627 / 2601.
 6. **Success**: a row is inserted into `DispatchUnloading` with `BatchCode = NA` and `ScannerNo` set to the station's _WMS ScannerNo_, or its location name if blank.
 
 The error log `Session_ID` is `UNLOADING-<ScannerNo>`.
@@ -200,7 +201,7 @@ Set the WMS user and password in **Settings → General → WMS / Logistics conn
 
 ## Configuration reference
 
-Settings are stored in **`config.json`** next to the app (or next to the `.exe`). It is created on first run, either from the old `PLCApplication.exe.config` or from defaults. Edit it through **Settings** rather than by hand.
+Settings are stored in **`config.json`** next to the app (or next to the `.exe`). It is created on first run from the settings built into the `.exe`, otherwise from the old `PLCApplication.exe.config`, otherwise from defaults. Edit it through **Settings** rather than by hand.
 
 ### General
 
@@ -260,7 +261,7 @@ All files are written to the `Logs\` folder next to the app, using the **old C# 
 | `simulated-MachReadDtls.csv`              | Simulation only: records that would be saved to SQL |
 | `simulated-DispatchUnloading.csv`         | Simulation only: WMS rows that would be saved       |
 
-**`dbo.MachReadDtls`** columns written per scan: `StationCode, SerialNo, Process, Location, ScannerIP, ScannerPort, PLCIP, PLCPORT, PLCMake, ReadDateTime (GETDATE()), Result, Status`.
+**`dbo.MachReadDtls`** columns written per valid serial: `StationCode, SerialNo, Process, Location, ScannerIP, ScannerPort, PLCIP, PLCPORT, PLCMake, ReadDateTime (GETDATE()), Result, Status`.
 
 ---
 
@@ -298,6 +299,10 @@ Double-click **`build_exe.bat`**. It creates the venv if needed, installs PyInst
 ```
 dist\PLCScannerIntegration.exe
 ```
+
+If a `config.json` exists in the project folder, its settings are packed into the `.exe` and used on a PC that has no `config.json` yet (always starting in Simulation). An existing `config.json` is never overwritten.
+
+> **The `.exe` then contains the database passwords.** Share it only inside the company and never upload it to GitHub.
 
 Create a `dlls` folder next to the `.exe` and copy these files into it from the old app's `bin\Debug`: `Avatar.dll`, `Yojak.dll`, `Akaar.dll`, `TMEICErp.dll`, `Newtonsoft.Json.dll`, `QRCoder.dll`, `AjaxControlToolkit.dll`, `DocumentFormat.OpenXml.dll`. If the DLL folder saved in `config.json` does not exist on that PC, the app uses this one. On first start it creates `config.json` and `Logs\` beside itself.
 

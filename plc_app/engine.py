@@ -93,12 +93,16 @@ class Engine(QObject):
                     self.station_state.emit(st.index, CONNECTING)
                     sc = ScannerClient(
                         st.reader_ip, st.reader_port,
-                        on_data=lambda text, i=st.index: self._queue.put((i, text)),
+                        on_data=lambda text, s=st: self._on_reader_data(s, text),
                         on_status=lambda ok, i=st.index: self.station_state.emit(i, CONNECTED if ok else DISCONNECTED),
                         reconnect_seconds=self.cfg.reconnect_seconds,
                     )
                     self._scanners[st.index] = sc
                     sc.start()
+                elif st.reader_ip and st.reader_ip != "0.0.0.0":
+                    why = "it has no reader port" if st.enabled else "the station is not Active"
+                    log.warning("%s: reader %s is NOT connected because %s (Settings → Stations).",
+                                st.display_name, st.reader_ip, why)
             self.running = True
             n = len(self._scanners)
             log.info("Started – %d reader%s active.", n, "" if n == 1 else "s")
@@ -133,6 +137,13 @@ class Engine(QObject):
         if not self.running:
             raise RuntimeError("Press START first.")
         self._queue.put((index, barcode))
+
+    def _on_reader_data(self, st: Station, text: str) -> None:
+        log.info("%s: received '%s' from reader", st.display_name, text)
+        self._queue.put((st.index, text))
+
+    def uses_reader(self, ip: str, port: int) -> bool:
+        return any((c.ip, c.port) == (ip, port) for c in self._scanners.values())
 
     def _station(self, index: int) -> Station | None:
         return next((s for s in self.cfg.stations if s.index == index), None)

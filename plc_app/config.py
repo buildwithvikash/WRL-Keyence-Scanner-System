@@ -1,6 +1,7 @@
 """Application configuration: stations, database and runtime options.
 
-Settings live in ``config.json`` next to the app. On first run they are
+Settings live in ``config.json`` next to the app. On first run they come from
+the settings built into the exe (see build_exe.bat); without those they are
 imported from the old .NET ``PLCApplication.exe.config`` / ``App.config``
 so nothing has to be typed in again.
 """
@@ -10,7 +11,7 @@ import json
 import os
 import sys
 import xml.etree.ElementTree as ET
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 if getattr(sys, "frozen", False):  # running as the packaged .exe: keep files next to the exe
@@ -20,6 +21,7 @@ else:
 PROJECT_DIR = APP_DIR.parent
 CONFIG_PATH = APP_DIR / "config.json"
 LOG_DIR = APP_DIR / "Logs"
+BUILTIN_CONFIG = Path(getattr(sys, "_MEIPASS", APP_DIR / "none")) / "default_config.json"  # packed into the exe
 
 STATION_COUNT = 10  # readers in the old .NET config; stations can now be added/removed freely
 
@@ -93,7 +95,10 @@ class AppConfig:
     @classmethod
     def load(cls, path: Path = CONFIG_PATH) -> "AppConfig":
         if not path.exists():
-            cfg = import_dotnet_config(find_dotnet_config())
+            if BUILTIN_CONFIG.exists():
+                cfg = cls.load(BUILTIN_CONFIG)
+            else:
+                cfg = import_dotnet_config(find_dotnet_config())
             cfg.save(path)
             return cfg
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -103,6 +108,11 @@ class AppConfig:
         if not cfg.stations:
             _pad_stations(cfg)
         return cfg
+
+    def export_builtin(self, path: Path) -> None:
+        """Write the settings that get packed into the exe: no PC-specific folder, and Simulation on."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        replace(self, dll_dir="", simulation=True).save(path)
 
     def next_station_index(self) -> int:
         return max((s.index for s in self.stations), default=0) + 1
@@ -191,7 +201,7 @@ def import_dotnet_config(path: Path | None) -> AppConfig:
             location=g("Location", f"Reader {i}"),
             enabled=g("WorkStatus", "0") != "0",
             reader_ip=g("ReaderIp"),
-            reader_port=_to_int(g("ReaderPort"), 0),
+            reader_port=_to_int(g("ReaderPort"), 0) or 9004,
             station_code=g("Station"),
             process_code=g("Process"),
             plc_ip=g("PLC"),

@@ -3,7 +3,8 @@
 Port of WRLDispatchApp Db.scanUnloading (Kotlin) / fgUnloadingScan.controller.js:
   1. parse the FG label "[MAT];[COUNTRY];[COLOR];[GRAPHICS];[SERIAL];[VSERIAL]" -> SERIAL
   2. look the serial up in MaterialBarcode/Material (Garuda MES database) for ModelName / AssetCode
-  3. refuse duplicates (logged to DispatchDuplicate), log bad labels to DispatchErrorLog
+  3. refuse duplicates, unknown serials and bad labels (written to the log file only; the original app
+     also wrote them to DispatchDuplicate / DispatchErrorLog)
   4. INSERT INTO DispatchUnloading (ModelName, FGSerialNo, AssetCode, BatchCode, ScannerNo, DateTime)
 """
 from __future__ import annotations
@@ -93,28 +94,15 @@ class WmsBackend:
             conn.Close()
 
     def unload(self, raw: str, scanner_no: str) -> FgRecord:
-        tag = f"UNLOADING-{scanner_no}"[:50]
+        serial = parse_fg_serial(raw)
+        if not serial:
+            raise WmsReject("Invalid FG Label Format")
+        m = self._lookup(serial)
+        if m is None:
+            raise WmsReject("Invalid FG Serial Number")
         conn = self._open(self.wms_conn, "WMS")
         try:
-            def log_error(msg: str, err_id: int, serial: str | None = None) -> None:
-                self._cmd(conn, "INSERT INTO DispatchErrorLog (Session_ID, FGSerialNo, AssetNo, ModelName, ModelCode, "
-                                "ErrorMessage, ErrorID, ErrorOn) VALUES (@p0, @p1, NULL, NULL, NULL, @p2, @p3, GETDATE())",
-                          tag, serial, msg, err_id).ExecuteNonQuery()
-
-            def log_duplicate(m: FgRecord) -> None:
-                self._cmd(conn, "INSERT INTO DispatchDuplicate (ModelName, FGSerialNo, Datetime) VALUES (@p0, @p1, GETDATE())",
-                          m.model_name, m.serial).ExecuteNonQuery()
-
-            serial = parse_fg_serial(raw)
-            if not serial:
-                log_error("Improper Data Format for FG", 3)
-                raise WmsReject("Invalid FG Label Format")
-            m = self._lookup(serial)
-            if m is None:
-                log_error("Invalid FG Serial Number", 7, serial)
-                raise WmsReject("Invalid FG Serial Number")
             if self._cmd(conn, "SELECT 1 FROM DispatchUnloading WHERE FGSerialNo = @p0", m.serial).ExecuteScalar() is not None:
-                log_duplicate(m)
                 raise WmsReject("FG Already Scanned")
             try:
                 self._cmd(conn, "INSERT INTO DispatchUnloading (ModelName, FGSerialNo, AssetCode, BatchCode, ScannerNo, DateTime) "
@@ -122,7 +110,6 @@ class WmsBackend:
                           m.model_name, m.serial, m.asset_code, UNLOADING_BATCH_CODE, scanner_no).ExecuteNonQuery()
             except self._SqlException as exc:
                 if exc.Number in (2627, 2601):  # another scanner unloaded it between check and insert
-                    log_duplicate(m)
                     raise WmsReject("FG Already Scanned") from exc
                 raise
             return m

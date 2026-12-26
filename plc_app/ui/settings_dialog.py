@@ -272,7 +272,7 @@ class SettingsDialog(QDialog):
         self.f_prefix.setText(st.serial_prefix)
         self.f_logname.setText(st.log_name)
         self.f_rip.setText(st.reader_ip)
-        self.f_rport.setValue(st.reader_port)
+        self.f_rport.setValue(st.reader_port or 9004)
         self.f_make.setCurrentIndex(max(0, self.f_make.findData(st.plc_make)))
         self.f_pip.setText(st.plc_ip)
         self.f_pport.setValue(st.plc_port)

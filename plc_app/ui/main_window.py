@@ -15,6 +15,7 @@ from ..config import MODES, PLC_MAKES, AppConfig, Station
 from ..engine import Engine
 from ..processing import ScanOutcome
 from . import theme
+from .reader_test import ReaderTestDialog
 from .settings_dialog import SettingsDialog
 
 MAX_ROWS = 500
@@ -46,7 +47,7 @@ class Dot(QLabel):
 
 
 class StationCard(QFrame):
-    def __init__(self, st: Station, on_test) -> None:
+    def __init__(self, st: Station, on_test, on_reader_test) -> None:
         super().__init__()
         self.setObjectName("card")
         self.st = st
@@ -88,8 +89,13 @@ class StationCard(QFrame):
         test.setObjectName("small")
         test.setToolTip("Send a barcode to this station by hand")
         test.clicked.connect(lambda: self._on_test(self.st))
+        reader = QPushButton("Reader test")
+        reader.setObjectName("small")
+        reader.setToolTip("See live what the real reader is sending (nothing is saved)")
+        reader.clicked.connect(lambda: on_reader_test(self.st))
         foot = QHBoxLayout()
         foot.addWidget(self.counts, 1)
+        foot.addWidget(reader)
         foot.addWidget(test)
 
         lay = QVBoxLayout(self)
@@ -139,7 +145,7 @@ class StationCard(QFrame):
     def set_state(self, state: str) -> None:
         if not self.st.enabled:
             self.dot.set_color(theme.IDLE)
-            self.state.setText("Inactive")
+            self.state.setText("Inactive – reader off")
             return
         self.dot.set_color(theme.STATE_COLORS.get(state, theme.IDLE))
         self.state.setText(theme.STATE_TEXT.get(state, state))
@@ -188,6 +194,7 @@ class StatTile(QFrame):
 class MainWindow(QMainWindow):
     def __init__(self, cfg: AppConfig) -> None:
         super().__init__()
+        self._reader_dlg: ReaderTestDialog | None = None
         self.cfg = cfg
         self.engine = Engine(cfg)
         self.states: dict[int, str] = {}
@@ -299,7 +306,7 @@ class MainWindow(QMainWindow):
         for i, st in enumerate(self.cfg.stations):
             card = self.cards.get(st.index)
             if card is None:
-                card = self.cards[st.index] = StationCard(st, self._test_scan)
+                card = self.cards[st.index] = StationCard(st, self._test_scan, self._reader_test)
             else:
                 card.refresh_config(st)
             self.grid.addWidget(card, i // cols, i % cols)
@@ -375,6 +382,7 @@ class MainWindow(QMainWindow):
         else:
             self.start_btn.setEnabled(False)
             self.start_btn.setText("Starting…")
+            self._close_reader_test()  # a reader usually accepts one connection
             self.engine.start()
 
     def _on_running(self, running: bool) -> None:
@@ -463,6 +471,21 @@ class MainWindow(QMainWindow):
         if ok and text.strip():
             self.engine.inject(st.index, text.strip())
 
+    def _reader_test(self, st: Station) -> None:
+        if self.engine.uses_reader(st.reader_ip, st.reader_port):
+            QMessageBox.information(self, "Reader test", "This reader is in use because the app is running.\n\n"
+                                    "Its scans are shown in the Event log tab as \"received '…' from reader\". "
+                                    "To use the test window, press STOP first.")
+            return
+        self._close_reader_test()
+        self._reader_dlg = ReaderTestDialog(st, self)
+        self._reader_dlg.show()
+
+    def _close_reader_test(self) -> None:
+        if self._reader_dlg:
+            self._reader_dlg.close()
+            self._reader_dlg = None
+
     def _open_settings(self, add_new: bool = False) -> None:
         if self.engine.running:
             QMessageBox.information(self, "Settings", "Stop the readers first to change settings.")
@@ -511,6 +534,7 @@ class MainWindow(QMainWindow):
             event.ignore()
             self._quitting = False
             return
+        self._close_reader_test()
         self.engine.shutdown()
         self.tray.hide()
         event.accept()

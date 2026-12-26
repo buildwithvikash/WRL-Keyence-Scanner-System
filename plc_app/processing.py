@@ -8,7 +8,7 @@ from .config import Station
 from .logs import log, scan_log
 from .mes import MesBackend, clean_error
 from .plc import PlcDriver
-from .wms import strip_brackets
+from .wms import parse_fg_serial, strip_brackets
 
 SUCCESS_CODES = (11, 21)
 
@@ -59,6 +59,25 @@ def _siemens(st: Station, plc: PlcDriver, serial: str, out: ScanOutcome) -> None
 
 def _valid_serial(serial: str, prefix: str) -> bool:
     return len(serial) == 15 and (not prefix or serial.startswith(prefix))
+
+
+def check_barcode(st: Station, raw: str) -> tuple[str, bool, str]:
+    """(serial, usable, note) for a barcode at this station, by the same rules as process_scan. No side effects."""
+    serial = raw.replace("\r", "").strip()
+    if st.mode != "fg_packing":
+        if _valid_serial(serial, st.serial_prefix):
+            return serial, True, "OK"
+        start = f" starting with {st.serial_prefix}" if st.serial_prefix else ""
+        return serial, False, f"Not valid here: {len(serial)} characters, needs 15{start}"
+    if ";" not in raw:
+        return serial, False, "Not an FG label (no ';' in it)"
+    parts = raw.split(";")
+    if len(parts) < 5:
+        return "", False, f"FG label has {len(parts)} fields, needs at least 5"
+    serial = strip_brackets(parts[4])
+    if st.wms_unloading and not parse_fg_serial(raw):
+        return serial, False, f"OK for MES, but WMS needs 6 fields and a serial (label has {len(parts)} fields)"
+    return (serial, True, "OK") if serial else ("", False, "Serial field is empty")
 
 
 def process_scan(st: Station, raw: str, mes: MesBackend, plc: PlcDriver, pulse: float = 1.0,
@@ -141,14 +160,18 @@ def _process_mes(st: Station, raw: str, mes: MesBackend, plc: PlcDriver, pulse: 
         return
 
     out.serial = serial
-    if not out.result:
+    if out.ok is None:  # misread / wrong label: log file only, so the database holds real scans
         out.result = "Not a valid serial for this station"
+        log.warning("%s: '%s' is not a valid serial for this station (not saved to database)", label, raw)
+        return
+    if not out.ok:
+        log.warning("%s: MES check failed for %s (code %s)", label, serial, out.code)
     try:
         mes.save_record({
             "StationCode": st.station_code, "SerialNo": serial, "Process": st.process_code,
             "Location": st.location, "ScannerIP": st.reader_ip, "ScannerPort": str(st.reader_port),
             "PLCIP": st.plc_ip, "PLCPORT": str(st.plc_port), "PLCMake": st.plc_make,
-            "Result": out.result if out.ok is not None else "", "Status": out.code,
+            "Result": out.result, "Status": out.code,
         })
         out.saved = True
     except Exception as exc:  # noqa: BLE001
