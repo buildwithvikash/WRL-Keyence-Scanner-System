@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .config import LOG_DIR
-from .mes import clean_error, load_clr
+from .mes import clean_error, load_clr, sql_value
 
 UNLOADING_BATCH_CODE = "NA"
 
@@ -65,9 +65,7 @@ class WmsBackend:
     def _cmd(self, conn, sql: str, *args):
         cmd = self._Cmd(sql, conn)
         for i, a in enumerate(args):
-            from System import DBNull
-
-            cmd.Parameters.AddWithValue(f"@p{i}", DBNull.Value if a is None else a)
+            cmd.Parameters.AddWithValue(f"@p{i}", sql_value(a))
         return cmd
 
     def _open(self, conn_str: str, label: str):

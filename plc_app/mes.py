@@ -44,6 +44,15 @@ def load_clr() -> None:
         _clr_loaded = True
 
 
+def sql_value(value):
+    """Python value -> .NET value. SqlClient rejects raw Python ints ("No mapping exists ... PyInt")."""
+    from System import DBNull, Int32, String
+
+    if value is None:
+        return DBNull.Value
+    return Int32(value) if isinstance(value, int) else String(str(value))
+
+
 def clean_error(exc: BaseException) -> str:
     """Short operator-friendly text: .NET exceptions carry a stack trace in str(exc)."""
     msg = getattr(exc, "Message", None) or str(exc)
@@ -114,7 +123,7 @@ class AvatarMes(MesBackend):
             conn.Open()
             cmd = self._SqlCommand(INSERT_SQL, conn)
             for key, value in row.items():
-                cmd.Parameters.AddWithValue("@" + key, value)
+                cmd.Parameters.AddWithValue("@" + key, sql_value(value))
             cmd.ExecuteNonQuery()
         finally:
             conn.Close()

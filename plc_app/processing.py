@@ -76,7 +76,8 @@ def _process_wms(st: Station, raw: str, wms, out: ScanOutcome) -> None:
     from .wms import WmsReject
 
     if wms is None:
-        out.wms_ok, out.wms = False, "WMS not available"
+        out.wms_ok, out.wms = False, "Not saved: WMS connection is not set up (Settings → General)"
+        log.warning("%s: '%s' was not saved to WMS: connection is not set up", st.display_name, raw)
         return
     try:
         m = wms.unload(raw, st.scanner_no)

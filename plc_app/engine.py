@@ -67,11 +67,18 @@ class Engine(QObject):
                     log.info("Loading MES components …")
                     self._mes, self._plc = AvatarMes(self.cfg.dll_dir, self.cfg.db_connection), PlcDriver()
                     log.info("MES ready (DLLs from %s).", self._mes.dll_dir)
-                wms_stations = [s for s in self.cfg.stations if s.enabled and s.wms_unloading]
+                # Inactive stations count too: "Test scan" works on them.
+                wms_stations = [s for s in self.cfg.stations if s.wms_unloading]
                 self._wms = None
                 if wms_stations:
-                    self._wms = SimulatedWms() if self.cfg.simulation else WmsBackend(
-                        self.cfg.wms_connection, self.cfg.db_connection)
+                    try:
+                        self._wms = SimulatedWms() if self.cfg.simulation else WmsBackend(
+                            self.cfg.wms_connection, self.cfg.db_connection)
+                    except ValueError as exc:
+                        if any(s.enabled for s in wms_stations):
+                            raise
+                        log.warning("WMS Dispatch Unloading is off: %s", exc)
+                if self._wms:
                     log.info("WMS Dispatch Unloading on: %s", ", ".join(s.display_name for s in wms_stations))
             except Exception as exc:  # noqa: BLE001
                 log.error("Could not start: %s", exc)

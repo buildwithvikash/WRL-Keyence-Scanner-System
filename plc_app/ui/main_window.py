@@ -146,7 +146,7 @@ class StationCard(QFrame):
 
     def show_outcome(self, o: ScanOutcome) -> None:
         self.serial.setText(o.serial or o.raw or "—")
-        color = theme.OK if o.ok else theme.FAIL if (o.ok is False or o.error) else theme.MUTED
+        color = theme.FAIL if (o.error or o.ok is False) else theme.OK if o.ok else theme.MUTED
         text = o.result + (f" (code {o.code})" if o.ok is not None else "")
         if o.error:
             text += f"\n{o.error}"
@@ -409,7 +409,7 @@ class MainWindow(QMainWindow):
             self.failed += not o.ok
         self._update_stats()
 
-        color = QColor(theme.OK if o.ok else theme.FAIL if (o.ok is False or o.error) else theme.MUTED)
+        color = QColor(theme.FAIL if (o.error or o.ok is False) else theme.OK if o.ok else theme.MUTED)
         result = o.result + (f" – {o.error}" if o.error else "")
         values = [o.time.strftime("%H:%M:%S"), o.station_name, o.serial or o.raw, result,
                   "" if o.ok is None else str(o.code), o.wms, "; ".join(o.plc_actions)]
